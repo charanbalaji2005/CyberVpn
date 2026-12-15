@@ -1,0 +1,21 @@
+name: cybervpn
+description: Liquid Glass WireGuard VPN for your own (free) Oracle Cloud server.
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
+# Deliberately no third-party Dart packages: the VPN engine is the official
+# WireGuard Android library (com.wireguard.android:tunnel), wired up in
+# android/app/src/main/kotlin/.../MainActivity.kt.
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
