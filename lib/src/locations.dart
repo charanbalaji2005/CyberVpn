@@ -250,7 +250,7 @@ class _Empty extends StatelessWidget {
         child: Text(
           hasServers
               ? 'No server matches your search.'
-              : 'No locations yet.\nEach free Oracle VM you set up becomes a location here.',
+              : 'No locations yet.\nEach Oracle Cloud or Azure VM you set up becomes a location here.',
           textAlign: TextAlign.center,
           style: const TextStyle(color: Palette.ink2, fontSize: 14, height: 1.5),
         ),

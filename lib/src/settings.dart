@@ -48,8 +48,45 @@ class SettingsScreen extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 18),
+                      const _Header('Account'),
+                      _Group(children: [
+                        _Tile(
+                          icon: Icons.person_outline_rounded,
+                          title: app.userEmail ?? 'Not signed in',
+                          subtitle: 'Signing out disconnects the VPN. Turn off “Block connections without VPN” '
+                              'first, or Google sign-in will have no internet.',
+                          trailing: GlassButton(
+                            label: 'Sign out',
+                            dense: true,
+                            onTap: () async {
+                              final note = await app.signOut();
+                              if (!context.mounted) return;
+                              if (note != null) {
+                                showGlassToast(context, note.text, tint: Palette.warn);
+                                return;
+                              }
+                              Navigator.of(context).popUntil((r) => r.isFirst);
+                            },
+                          ),
+                        ),
+                      ]),
                       const _Header('Protection'),
                       _Group(children: [
+                        _Tile(
+                          icon: Icons.fingerprint_rounded,
+                          title: 'App lock',
+                          subtitle: 'Asks for your fingerprint or PIN when you open CyberVPN. '
+                              'Needs a screen lock on this phone.',
+                          trailing: LiquidSwitch(
+                            value: app.appLock,
+                            onChanged: (v) async {
+                              final error = await app.setAppLock(v);
+                              if (error != null && context.mounted) {
+                                showGlassToast(context, error, tint: Palette.warn);
+                              }
+                            },
+                          ),
+                        ),
                         _Tile(
                           icon: Icons.block_rounded,
                           title: 'Block IPv6 leaks',
@@ -112,8 +149,8 @@ class SettingsScreen extends StatelessWidget {
                         ),
                         _Tile(
                           icon: Icons.cloud_outlined,
-                          title: 'Set up a free Oracle server',
-                          subtitle: 'Step-by-step, with copy-ready commands',
+                          title: 'Set up a cloud server',
+                          subtitle: 'Oracle Cloud & Azure VM step-by-step guide',
                           onTap: () => openOracleGuide(context),
                           trailing: const Icon(Icons.chevron_right_rounded, color: Palette.ink2),
                         ),
@@ -128,8 +165,8 @@ class SettingsScreen extends StatelessWidget {
                         ),
                         _Tile(
                           icon: Icons.visibility_off_outlined,
-                          title: 'No accounts, no tracking',
-                          subtitle: 'Traffic goes only to your own server. Verify contacts ifconfig.co; '
+                          title: 'No tracking',
+                          subtitle: 'Traffic goes only to your own server. Google is used to sign you in. Verify contacts ifconfig.co; '
                               'adding a server looks up its flag at ipwho.is.',
                         ),
                       ]),

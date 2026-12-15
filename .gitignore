@@ -19,3 +19,5 @@ android/key.properties
 .env
 .env.*
 !.env.example
+# Built apps
+*.apk

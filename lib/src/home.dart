@@ -74,7 +74,7 @@ class HomeScreen extends StatelessWidget {
           final phase = app.phase;
           return Stack(
             children: [
-              Positioned.fill(child: LiquidBackground(energy: phase == Phase.connected ? 1 : 0)),
+              const Positioned.fill(child: LiquidBackground()),
               SafeArea(
                 child: LayoutBuilder(
                   builder: (context, c) {
@@ -153,7 +153,7 @@ class _TopBar extends StatelessWidget {
         ),
         GlassIconButton(
           icon: Icons.cloud_outlined,
-          tooltip: 'Free Oracle server',
+          tooltip: 'Cloud server setup',
           onTap: () => openOracleGuide(context),
         ),
       ],
@@ -220,7 +220,7 @@ class _Timer extends StatelessWidget {
     if (up && ip != null) {
       sub = 'IP ${ip.ip}${ip.place.isNotEmpty ? ' · ${ip.place}' : ''}';
     } else if (up && live != null) {
-      sub = 'Secured via ${live.name}';
+      sub = app.phase == Phase.connected ? 'Secured via ${live.name}' : 'Waiting for ${live.name}';
     } else if (up) {
       sub = 'Tunnel up';
     } else {
@@ -289,13 +289,15 @@ class _Hint extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     String? hint;
-    if (app.waitingTooLong) {
+    if (app.status.up && !app.status.online) {
+      hint = 'No internet connection. The tunnel resumes by itself when you’re back online.';
+    } else if (app.waitingTooLong) {
       final ep = app.active?.endpoint ?? '';
       final i = ep.lastIndexOf(':');
       final port = i > 0 ? ep.substring(i + 1) : '51820';
-      hint = 'No handshake yet. On Oracle Cloud this almost always means UDP $port '
-          'isn’t open in the VCN Security List, or the server isn’t running '
-          '(sudo bash server_setup_oracle.sh --check).';
+      hint = 'No handshake yet. This usually means UDP $port isn’t open in your cloud firewall '
+          '(Oracle Security List or Azure NSG), or the server isn’t running '
+          '(run --check on the VM).';
     } else if (app.phase == Phase.stale) {
       hint = 'The last handshake is old — the server may be down or unreachable.';
     }
@@ -429,7 +431,7 @@ class _LocationCard extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     s == null
-                        ? 'Your own Oracle Cloud server'
+                        ? 'Your own Oracle or Azure server'
                         : '${s.host}${ping != null ? ' · $ping ms' : ''}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

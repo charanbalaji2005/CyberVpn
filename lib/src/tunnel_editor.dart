@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 
 import 'background.dart';
 import 'glass.dart';
+import 'servers.dart' show clearCopiedKey;
+import 'sign_in.dart' show HideFromScreenshots;
 import 'state.dart';
 import 'vpn.dart';
 import 'wg_crypto.dart';
@@ -13,10 +15,13 @@ Future<void> openTunnelEditor(
   BuildContext context,
   AppState app, {
   Server? server,
+  Server? preset,
 }) {
   return Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => TunnelEditorScreen(app: app, server: server),
+      builder: (_) => HideFromScreenshots(
+        child: TunnelEditorScreen(app: app, server: server, preset: preset),
+      ),
     ),
   );
 }
@@ -150,10 +155,13 @@ class WireGuardConfigController extends TextEditingController {
 /// WireGuard-style tunnel editor: Name, live derived Public key, keypair
 /// generator, and syntax-highlighted `[Interface]` / `[Peer]` config editor.
 class TunnelEditorScreen extends StatefulWidget {
-  const TunnelEditorScreen({super.key, required this.app, this.server});
+  const TunnelEditorScreen({super.key, required this.app, this.server, this.preset});
 
   final AppState app;
   final Server? server;
+
+  /// Starting values for a new tunnel. Ignored when editing [server].
+  final Server? preset;
 
   @override
   State<TunnelEditorScreen> createState() => _TunnelEditorScreenState();
@@ -174,7 +182,7 @@ class _TunnelEditorScreenState extends State<TunnelEditorScreen> {
   @override
   void initState() {
     super.initState();
-    final s = widget.server;
+    final s = widget.server ?? widget.preset;
     _name = TextEditingController(text: s?.name ?? '');
     _country = TextEditingController(text: s?.country ?? '');
 
@@ -249,6 +257,7 @@ class _TunnelEditorScreenState extends State<TunnelEditorScreen> {
       text: trimmed,
       selection: TextSelection.collapsed(offset: trimmed.length),
     );
+    await clearCopiedKey(trimmed);
   }
 
   Future<void> _pickFile() async {
@@ -331,11 +340,9 @@ class _TunnelEditorScreenState extends State<TunnelEditorScreen> {
     if (s == null) return;
     final note = await widget.app.removeServer(s.id);
     if (!mounted) return;
-    if (note != null) {
-      showGlassToast(context, note.text, tint: Palette.warn);
-      return;
-    }
-    showGlassToast(context, 'Tunnel removed.');
+    if (note != null) showGlassToast(context, note.text, tint: Palette.warn);
+    if (widget.app.find(s.id) != null) return;
+    if (note == null) showGlassToast(context, 'Tunnel removed.');
     Navigator.of(context).pop();
   }
 

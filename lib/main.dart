@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'src/glass.dart';
-import 'src/home.dart';
+import 'src/sign_in.dart';
 import 'src/state.dart';
 
 void main() {
@@ -47,7 +47,8 @@ class _CyberVpnAppState extends State<CyberVpnApp> {
       theme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.dark,
-        colorScheme: ColorScheme.fromSeed(seedColor: Palette.blue, brightness: Brightness.dark),
+        colorScheme: ColorScheme.fromSeed(seedColor: Palette.blue, brightness: Brightness.dark)
+            .copyWith(surface: Palette.night, onSurface: Palette.ink, onSurfaceVariant: Palette.ink2),
         scaffoldBackgroundColor: Palette.night,
         splashFactory: NoSplash.splashFactory,
         highlightColor: Colors.transparent,
@@ -61,7 +62,8 @@ class _CyberVpnAppState extends State<CyberVpnApp> {
           selectionHandleColor: Palette.cyan,
         ),
       ),
-      home: HomeScreen(app: _app),
+      builder: (context, child) => LockGate(app: _app, child: child ?? const SizedBox()),
+      home: AuthGate(app: _app),
     );
   }
 }

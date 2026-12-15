@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:cybervpn/src/home.dart' show fmtBytes, fmtClock, fmtDur, fmtRate;
 import 'package:cybervpn/src/locations.dart';
+import 'package:cybervpn/src/oracle_guide.dart';
 import 'package:cybervpn/src/state.dart';
 import 'package:cybervpn/src/tunnel_editor.dart';
 import 'package:cybervpn/src/vpn.dart';
@@ -274,5 +275,30 @@ void main() {
       expect(app.servers, isEmpty);
       expect(find.text('Select location'), findsOneWidget);
     });
+  });
+
+  testWidgets('cloud setup guide switches between Oracle Cloud and Microsoft Azure', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: OracleGuideScreen()));
+
+    expect(find.text('Cloud server setup'), findsOneWidget);
+    expect(find.text('Oracle Cloud'), findsOneWidget);
+    expect(find.text('Microsoft Azure'), findsOneWidget);
+
+    await tester.tap(find.text('Microsoft Azure'));
+    await tester.pump();
+
+    expect(find.text('Create the Azure VM'), findsOneWidget);
+
+    final fields = tester.widgetList<TextField>(find.byType(TextField)).toList();
+    await tester.enterText(find.byWidget(fields[0]), '20.198.10.20');
+    await tester.pump();
+
+    await tester.scrollUntilVisible(
+      find.textContaining('server_setup_azure.sh'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.textContaining('azureuser@20.198.10.20'), findsWidgets);
+    expect(find.textContaining('server_setup_azure.sh'), findsWidgets);
   });
 }

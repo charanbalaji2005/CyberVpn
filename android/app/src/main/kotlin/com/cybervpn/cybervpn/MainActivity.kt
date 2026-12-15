@@ -1,13 +1,17 @@
 package com.cybervpn.cybervpn
 
 import android.app.Activity
+import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.view.WindowManager
 import com.wireguard.android.backend.GoBackend
 import com.wireguard.android.backend.Tunnel
 import com.wireguard.config.Config
@@ -25,6 +29,7 @@ class MainActivity : FlutterActivity() {
     private val main = Handler(Looper.getMainLooper())
     private var pendingVpn: MethodChannel.Result? = null
     private var pendingPick: MethodChannel.Result? = null
+    private var pendingLock: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -50,6 +55,16 @@ class MainActivity : FlutterActivity() {
                         } catch (e: ActivityNotFoundException) {
                             result.error("SETTINGS", "VPN settings are not available on this device.", null)
                         }
+                    }
+                    "confirmScreenLock" -> confirmScreenLock(result)
+                    "hideFromScreenshots" -> {
+                        val flag = WindowManager.LayoutParams.FLAG_SECURE
+                        if (call.argument<Boolean>("on") == true) window.addFlags(flag) else window.clearFlags(flag)
+                        result.success(null)
+                    }
+                    "forgetLast" -> {
+                        val key = call.argument<String>("privateKey")
+                        background(result) { Wg.forgetLast(applicationContext, key); null }
                     }
                     "loadStore" -> background(result) { Store.load(applicationContext) }
                     "saveStore" -> {
@@ -97,6 +112,29 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /**
+     * Asks for the phone's fingerprint, face, PIN or pattern. A phone without a
+     * screen lock has nothing to check, so it passes.
+     */
+    private fun confirmScreenLock(result: MethodChannel.Result) {
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        @Suppress("DEPRECATION")
+        val intent = keyguard?.createConfirmDeviceCredentialIntent("CyberVPN", "Unlock to open CyberVPN")
+        if (intent == null) {
+            result.success(keyguard?.isDeviceSecure != true)
+            return
+        }
+        pendingLock?.success(false)
+        pendingLock = result
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_LOCK)
+        } catch (e: ActivityNotFoundException) {
+            pendingLock = null
+            result.error("LOCK", "This phone can't show its screen lock.", null)
+        }
+    }
+
     private fun pickConfig(result: MethodChannel.Result) {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -120,6 +158,10 @@ class MainActivity : FlutterActivity() {
             REQ_VPN -> {
                 pendingVpn?.success(resultCode == Activity.RESULT_OK)
                 pendingVpn = null
+            }
+            REQ_LOCK -> {
+                pendingLock?.success(resultCode == Activity.RESULT_OK)
+                pendingLock = null
             }
             REQ_PICK -> {
                 val res = pendingPick ?: return
@@ -158,6 +200,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val REQ_VPN = 4101
         private const val REQ_PICK = 4102
+        private const val REQ_LOCK = 4103
         private const val MAX_CONF = 32 * 1024
     }
 }
@@ -172,6 +215,9 @@ object Wg {
 
     @Volatile private var backend: GoBackend? = null
     @Volatile private var lastConfig: String? = null
+
+    /** When the running tunnel came up (epoch millis), also if Android started it. */
+    @Volatile private var upSince = 0L
     private val tunnel = AppTunnel(TUNNEL_NAME)
 
     private class AppTunnel(private val tunnelName: String) : Tunnel {
@@ -205,6 +251,7 @@ object Wg {
             if (wasUp && previous != null) {
                 val restored = try {
                     b.setState(tunnel, Tunnel.State.UP, Config.parse(previous.byteInputStream()))
+                    upSince = System.currentTimeMillis()
                     true
                 } catch (e: Exception) {
                     false
@@ -217,6 +264,7 @@ object Wg {
             }
             throw t
         }
+        upSince = System.currentTimeMillis()
         lastConfig = text
         try {
             SecureStore.write(ctx, LAST_FILE, text)
@@ -231,6 +279,18 @@ object Wg {
         if (b.getState(tunnel) != Tunnel.State.DOWN) {
             b.setState(tunnel, Tunnel.State.DOWN, null)
         }
+    }
+
+    /**
+     * Deletes the saved copy used by Always-on VPN, so the tunnel can't come
+     * back by itself. With [privateKey], only if the copy belongs to that key.
+     */
+    @Synchronized
+    fun forgetLast(ctx: Context, privateKey: String?) {
+        val text = lastConfig ?: SecureStore.read(ctx, LAST_FILE) ?: return
+        if (privateKey != null && !text.contains(privateKey)) return
+        lastConfig = null
+        SecureStore.delete(ctx, LAST_FILE)
     }
 
     /**
@@ -257,6 +317,8 @@ object Wg {
         val out = HashMap<String, Any>()
         out["state"] = state.name
         if (state == Tunnel.State.UP) {
+            out["since"] = upSince
+            out["online"] = online(ctx)
             try {
                 val stats = b.getStatistics(tunnel)
                 out["rx"] = stats.totalRx()
@@ -269,6 +331,18 @@ object Wg {
             }
         }
         return out
+    }
+
+    /** True when Wi-Fi, mobile data, etc. offers internet underneath the VPN. */
+    @Suppress("DEPRECATION")
+    private fun online(ctx: Context): Boolean {
+        val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return true
+        return cm.allNetworks.any { network ->
+            val caps = cm.getNetworkCapabilities(network)
+            caps != null &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+        }
     }
 
     /**

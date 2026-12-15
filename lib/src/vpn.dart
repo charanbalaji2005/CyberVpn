@@ -33,6 +33,8 @@ class Vpn {
       tx: _int(m['tx']),
       handshakeMs: _int(m['handshake']),
       handshakeKnown: m['handshakeKnown'] != false,
+      sinceMs: _int(m['since']),
+      online: m['online'] != false,
     );
   }
 
@@ -41,6 +43,19 @@ class Vpn {
 
   /// Android's own VPN settings (Always-on VPN + "Block connections without VPN").
   static Future<void> openVpnSettings() => _ch.invokeMethod<void>('openVpnSettings');
+
+  /// Asks for the phone's fingerprint, face, PIN or pattern.
+  static Future<bool> confirmScreenLock() async =>
+      (await _ch.invokeMethod<bool>('confirmScreenLock')) ?? false;
+
+  /// Blocks screenshots and the recent-apps preview while a key is visible.
+  static Future<void> hideFromScreenshots(bool on) =>
+      _ch.invokeMethod<void>('hideFromScreenshots', <String, dynamic>{'on': on});
+
+  /// Deletes the copy of the last tunnel that Always-on VPN reconnects with;
+  /// with [privateKey], only if it uses that key.
+  static Future<void> forgetLast({String? privateKey}) =>
+      _ch.invokeMethod<void>('forgetLast', <String, dynamic>{'privateKey': privateKey});
 
   /// Encrypted (Android Keystore) app store.
   static Future<String?> loadStore() => _ch.invokeMethod<String>('loadStore');
@@ -58,6 +73,8 @@ class WgStatus {
     this.tx = 0,
     this.handshakeMs = 0,
     this.handshakeKnown = true,
+    this.sinceMs = 0,
+    this.online = true,
   });
   const WgStatus.down() : this(up: false);
 
@@ -71,6 +88,12 @@ class WgStatus {
   /// False when this WireGuard library build doesn't expose handshake times;
   /// the app then falls back to "bytes received from the server".
   final bool handshakeKnown;
+
+  /// Epoch millis when the running tunnel came up, 0 when unknown.
+  final int sinceMs;
+
+  /// False while the phone has no internet underneath the tunnel.
+  final bool online;
 }
 
 /// Regional-indicator flag for a 2-letter country code, or null.
@@ -80,9 +103,24 @@ String? flagEmoji(String? code) {
   return String.fromCharCodes(c.codeUnits.map((u) => 0x1F1E6 + u - 0x41));
 }
 
+/// Set on servers added through the CyberVPN backend, so that removing one
+/// here can also revoke its key there.
+class ServerAccount {
+  const ServerAccount({required this.url, required this.token});
+  final String url;
+  final String token;
+
+  Map<String, dynamic> toJson() => {'url': url, 'token': token};
+
+  static ServerAccount? fromJson(Object? j) =>
+      j is Map<String, dynamic> && j['url'] is String && j['token'] is String
+          ? ServerAccount(url: j['url'] as String, token: j['token'] as String)
+          : null;
+}
+
 /// One WireGuard server profile (e.g. your Oracle VM). Stored encrypted.
 class Server {
-  Server({required this.id, required this.name, required this.config, this.country});
+  Server({required this.id, required this.name, required this.config, this.country, this.account});
 
   final String id;
   String name;
@@ -90,6 +128,8 @@ class Server {
 
   /// ISO 3166 alpha-2, e.g. "IN". Used for the flag only.
   String? country;
+
+  ServerAccount? account;
 
   static final RegExp _endpoint =
       RegExp(r'^\s*Endpoint\s*=\s*(\S+)', multiLine: true, caseSensitive: false);
@@ -118,13 +158,20 @@ class Server {
         .toUpperCase();
   }
 
-  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'config': config, 'country': country};
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'config': config,
+        'country': country,
+        if (account != null) 'account': account!.toJson(),
+      };
 
   static Server fromJson(Map<String, dynamic> j) => Server(
         id: (j['id'] ?? '').toString(),
         name: (j['name'] ?? 'Server').toString(),
         config: (j['config'] ?? '').toString(),
         country: j['country'] is String ? j['country'] as String : null,
+        account: ServerAccount.fromJson(j['account']),
       );
 
   /// Quick structural check before handing it to the native parser.
@@ -143,6 +190,9 @@ class Server {
     };
     final missing = need.entries.where((e) => !e.value.hasMatch(t)).map((e) => e.key).toList();
     if (missing.isNotEmpty) return 'This config is missing: ${missing.join(', ')}.';
+    if (RegExp(r'^[ \t]*PrivateKey[ \t]*=[ \t]*(#.*)?$', multiLine: true, caseSensitive: false).hasMatch(t)) {
+      return 'PrivateKey is empty. Paste your key or tap New key.';
+    }
     return null;
   }
 }
@@ -159,6 +209,19 @@ String withIpv6LeakBlock(String config) {
     if (parts.contains('0.0.0.0/0') && !parts.contains('::/0')) parts.add('::/0');
     return '${m.group(1)}${parts.join(', ')}';
   });
+}
+
+/// DNS leak block: without a DNS line Android keeps using the DNS servers of
+/// the Wi-Fi or mobile network. When all IPv4 goes through the tunnel, use
+/// 1.1.1.1 through it instead. The stored config is not modified.
+String withDnsLeakBlock(String config) {
+  final full = RegExp(r'^\s*AllowedIPs\s*=.*\b0\.0\.0\.0/0', multiLine: true, caseSensitive: false);
+  final dns = RegExp(r'^[ \t]*DNS[ \t]*=[ \t]*[^\s#]', multiLine: true, caseSensitive: false);
+  if (!full.hasMatch(config) || dns.hasMatch(config)) return config;
+  return config.replaceFirstMapped(
+    RegExp(r'^[ \t]*\[Interface\].*$', multiLine: true, caseSensitive: false),
+    (m) => '${m.group(0)}\nDNS = 1.1.1.1',
+  );
 }
 
 class IpInfo {

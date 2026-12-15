@@ -61,6 +61,12 @@ object SecureStore {
         }
     }
 
+    @Synchronized
+    fun delete(ctx: Context, name: String) {
+        val f = File(ctx.filesDir, name)
+        if (f.exists() && !f.delete()) throw java.io.IOException("Could not delete saved data.")
+    }
+
     /** Decrypted text, or null if missing. An unreadable file is set aside. */
     @Synchronized
     fun read(ctx: Context, name: String): String? {

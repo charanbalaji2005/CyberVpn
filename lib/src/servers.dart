@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'azure_server.dart';
 import 'glass.dart';
 import 'oracle_guide.dart';
+import 'sign_in.dart';
 import 'state.dart';
 import 'tunnel_editor.dart';
 import 'vpn.dart';
@@ -59,6 +61,13 @@ Future<T?> showGlassSheet<T>(BuildContext context, WidgetBuilder builder) {
   );
 }
 
+/// After a config is pasted, don't leave its private key on the clipboard for
+/// other apps to read.
+Future<void> clearCopiedKey(String pasted) async {
+  if (WgCrypto.extractPrivateKey(pasted) == null) return;
+  await Clipboard.setData(const ClipboardData(text: ''));
+}
+
 const _h2 = TextStyle(fontSize: 21, fontWeight: FontWeight.w700, letterSpacing: -.5, color: Palette.ink);
 const _lead = TextStyle(fontSize: 13.5, color: Palette.ink2, height: 1.45);
 
@@ -69,7 +78,7 @@ Future<void> showServerEditor(BuildContext context, AppState app, Server s) {
 
 // --------------------------------------------------------------- add server
 Future<void> showAddServerSheet(BuildContext context, AppState app) {
-  return showGlassSheet<void>(context, (ctx) => _AddServer(app: app));
+  return showGlassSheet<void>(context, (ctx) => HideFromScreenshots(child: _AddServer(app: app)));
 }
 
 class _AddServer extends StatefulWidget {
@@ -127,7 +136,9 @@ class _AddServerState extends State<_AddServer> {
     );
     setState(() {
       _error = null;
-      if (_name.text.trim().isEmpty) _name.text = 'Oracle Cloud';
+      final korea = AzureServer.matches(trimmed);
+      if (_name.text.trim().isEmpty) _name.text = korea ? AzureServer.name : 'Oracle Cloud';
+      if (korea && _country.text.trim().isEmpty) _country.text = AzureServer.country;
     });
   }
 
@@ -139,6 +150,7 @@ class _AddServerState extends State<_AddServer> {
       return;
     }
     _took(t);
+    await clearCopiedKey(t);
   }
 
   Future<void> _file() async {
@@ -150,14 +162,31 @@ class _AddServerState extends State<_AddServer> {
     }
   }
 
+  void _openServerSignIn() {
+    final nav = Navigator.of(context);
+    nav.pop();
+    showServerSignIn(nav.context, widget.app);
+  }
+
+  void _openKorea() {
+    final nav = Navigator.of(context);
+    nav.pop();
+    openTunnelEditor(
+      nav.context,
+      widget.app,
+      preset: Server(
+        id: '',
+        name: AzureServer.name,
+        country: AzureServer.country,
+        config: AzureServer.template,
+      ),
+    );
+  }
+
   void _openNewTunnel() {
     final nav = Navigator.of(context);
     nav.pop();
-    nav.push(
-      MaterialPageRoute<void>(
-        builder: (_) => TunnelEditorScreen(app: widget.app),
-      ),
-    );
+    openTunnelEditor(nav.context, widget.app);
   }
 
   Future<void> _save() async {
@@ -188,7 +217,7 @@ class _AddServerState extends State<_AddServer> {
           const Text('Add a server', style: _h2),
           const SizedBox(height: 6),
           const Text(
-            'Use the client .conf from your Oracle VM (generate_server_config.sh), '
+            'Use the client .conf from your VM (generate_server_config.sh), '
             'or create a tunnel with a new Curve25519 keypair.',
             style: _lead,
           ),
@@ -198,6 +227,8 @@ class _AddServerState extends State<_AddServer> {
             spacing: 8,
             runSpacing: 8,
             children: [
+              GlassButton(label: 'Connect with Google', icon: Icons.login_rounded, dense: true, onTap: _openServerSignIn),
+              GlassButton(label: AzureServer.name, icon: Icons.dns_outlined, dense: true, onTap: _openKorea),
               GlassButton(label: 'Import .conf', icon: Icons.file_open_outlined, dense: true, onTap: _file),
               GlassButton(label: 'Paste', icon: Icons.content_paste_rounded, dense: true, onTap: _paste),
               GlassButton(label: 'New tunnel', icon: Icons.vpn_key_outlined, dense: true, onTap: _openNewTunnel),
@@ -268,7 +299,7 @@ class _AddServerState extends State<_AddServer> {
                     nav.pop();
                     nav.push(MaterialPageRoute<void>(builder: (_) => const OracleGuideScreen()));
                   },
-                  child: const Text('No server yet? Oracle setup →',
+                  child: const Text('No server yet? Cloud setup →',
                       style: TextStyle(color: Palette.cyan, fontSize: 13, fontWeight: FontWeight.w600)),
                 ),
               ),

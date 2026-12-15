@@ -4,13 +4,27 @@ import 'package:flutter/services.dart';
 import 'background.dart';
 import 'glass.dart';
 
-void openOracleGuide(BuildContext context) {
-  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const OracleGuideScreen()));
+enum CloudProvider { oracle, azure }
+
+void openOracleGuide(
+  BuildContext context, {
+  CloudProvider initial = CloudProvider.oracle,
+}) {
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => OracleGuideScreen(initialProvider: initial),
+    ),
+  );
 }
 
-/// Step-by-step: a free Oracle Cloud VM as your own WireGuard exit server.
+/// Step-by-step guide: your own WireGuard exit server on Oracle Cloud or Microsoft Azure.
 class OracleGuideScreen extends StatefulWidget {
-  const OracleGuideScreen({super.key});
+  const OracleGuideScreen({
+    super.key,
+    this.initialProvider = CloudProvider.oracle,
+  });
+
+  final CloudProvider initialProvider;
 
   @override
   State<OracleGuideScreen> createState() => _OracleGuideScreenState();
@@ -24,20 +38,79 @@ class _Step {
 }
 
 class _OracleGuideScreenState extends State<OracleGuideScreen> {
+  late CloudProvider _provider = widget.initialProvider;
   final _ip = TextEditingController();
+  final _user = TextEditingController();
   final _key = TextEditingController();
 
   @override
   void dispose() {
     _ip.dispose();
+    _user.dispose();
     _key.dispose();
     super.dispose();
   }
 
   List<_Step> get _steps {
+    final isOracle = _provider == CloudProvider.oracle;
     final ip = _ip.text.trim().isEmpty ? '<VM_PUBLIC_IP>' : _ip.text.trim();
-    final key = _key.text.trim().isEmpty ? '~/Downloads/ssh-key.key' : _key.text.trim();
-    final ssh = 'ssh -i $key ubuntu@$ip';
+    final user = _user.text.trim().isEmpty
+        ? (isOracle ? 'ubuntu' : 'azureuser')
+        : _user.text.trim();
+    final key = _key.text.trim().isEmpty
+        ? (isOracle ? '~/Downloads/ssh-key.key' : '~/Downloads/azure-key.pem')
+        : _key.text.trim();
+    final ssh = 'ssh -i $key $user@$ip';
+
+    if (!isOracle) {
+      return [
+        const _Step(
+          'Create the Azure VM',
+          'portal.azure.com → Virtual machines → Create → Azure virtual machine.\n'
+              '• Image: Ubuntu Server 24.04 LTS (or 22.04 LTS)\n'
+              '• Size: Standard_B1s (eligible for Azure Free Account 12 months) or Standard_B2pts_v2 / B2ats_v2\n'
+              '• Authentication: SSH public key (download the .pem private key), username azureuser\n'
+              '• Public IP: Standard SKU with Static assignment so your IP stays fixed across restarts.',
+        ),
+        const _Step(
+          'Open UDP 51820 in Azure’s firewall (NSG)',
+          'Virtual machine → Networking → Network settings → Create port rule → Inbound port rule:\n'
+              'Source: Any · Destination port ranges: 51820 · Protocol: UDP · Action: Allow.\n'
+              'Azure blocks inbound UDP at the Network Security Group before traffic reaches the VM.',
+        ),
+        _Step(
+          'Copy the two server scripts to the VM',
+          'From a computer, in the folder with this project’s server/ directory:',
+          'chmod 600 $key\nscp -i $key server/server_setup_azure.sh server/generate_server_config.sh $user@$ip:~',
+        ),
+        _Step(
+          'Install WireGuard on the VM',
+          'Enables IP forwarding, sets MTU = 1420 with TCP MSS clamping, configures NAT + UFW/iptables, and starts wg-quick@wg0.',
+          "$ssh 'sudo bash server_setup_azure.sh'",
+        ),
+        _Step(
+          'Make a profile for this phone',
+          'Creates a unique client (its own IP, keys, and PresharedKey), prints phone.conf to your computer, and deletes the server-side copy.',
+          "$ssh 'sudo bash generate_server_config.sh phone && sudo cat clients/phone.conf && sudo rm clients/phone.conf' > phone.conf",
+        ),
+        const _Step(
+          'Add it in CyberVPN',
+          'Move phone.conf onto this phone, then: Locations → Add server → Import .conf or Paste (or use New tunnel to generate a keypair in-app) → tap the orb.\n'
+              'Finally tap Verify under Exit IP in Settings — it should show the Azure VM’s public IP.',
+        ),
+        _Step(
+          'Stuck on “Connecting…”?',
+          'Re-check the Azure NSG rule in step 2, then run the built-in health check on the VM:',
+          "$ssh 'sudo bash server_setup_azure.sh --check'",
+        ),
+        const _Step(
+          'Keep costs predictable',
+          'Azure Free Account includes 12 months of eligible B1s VM hours and Azure for Students includes credits. '
+              'Configure an Azure Budget alert and review outbound bandwidth pricing for your region.',
+        ),
+      ];
+    }
+
     return [
       const _Step(
         'Create the free VM',
@@ -56,7 +129,7 @@ class _OracleGuideScreenState extends State<OracleGuideScreen> {
       _Step(
         'Copy the two server scripts to the VM',
         'From a computer, in the folder with this project’s server/ directory:',
-        'chmod 600 $key\nscp -i $key server/server_setup_oracle.sh server/generate_server_config.sh ubuntu@$ip:~',
+        'chmod 600 $key\nscp -i $key server/server_setup_oracle.sh server/generate_server_config.sh $user@$ip:~',
       ),
       _Step(
         'Install WireGuard on the VM',
@@ -71,7 +144,7 @@ class _OracleGuideScreenState extends State<OracleGuideScreen> {
       const _Step(
         'Add it in CyberVPN',
         'Get the text onto this phone (email it to yourself, a notes app, or run step 5 in an SSH app such as Termius). '
-            'Then: Servers → Add → Paste or Import .conf → Add server → tap the orb.\n'
+            'Then: Locations → Add server → Paste or Import .conf (or New tunnel) → Add server → tap the orb.\n'
             'Finally tap Verify under Exit IP — it should show the VM’s public IP.',
       ),
       _Step(
@@ -89,6 +162,7 @@ class _OracleGuideScreenState extends State<OracleGuideScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isOracle = _provider == CloudProvider.oracle;
     final steps = _steps;
     return Scaffold(
       backgroundColor: Palette.night,
@@ -112,7 +186,7 @@ class _OracleGuideScreenState extends State<OracleGuideScreen> {
                         const SizedBox(width: 12),
                         const Expanded(
                           child: Text(
-                            'Free Oracle server',
+                            'Cloud server setup',
                             style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -.6, color: Palette.ink),
                           ),
                         ),
@@ -120,27 +194,50 @@ class _OracleGuideScreenState extends State<OracleGuideScreen> {
                     ),
                     const SizedBox(height: 10),
                     const Text(
-                      'One Always Free VM = your own private exit IP. Fill these in and the commands update.',
+                      'Your own private WireGuard exit server on Oracle Cloud or Microsoft Azure. Fill these in and the commands update.',
                       style: TextStyle(color: Palette.ink2, fontSize: 14, height: 1.45),
                     ),
                     const SizedBox(height: 14),
+                    _ProviderSwitch(
+                      provider: _provider,
+                      onSelect: (p) => setState(() => _provider = p),
+                    ),
+                    const SizedBox(height: 12),
                     Glass(
                       radius: 24,
                       padding: const EdgeInsets.all(14),
                       child: Column(
                         children: [
-                          GlassField(
-                            controller: _ip,
-                            label: 'VM public IP',
-                            hint: '152.67.10.20',
-                            keyboardType: TextInputType.url,
-                            onChanged: (_) => setState(() {}),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                flex: 3,
+                                child: GlassField(
+                                  controller: _ip,
+                                  label: 'VM public IP',
+                                  hint: isOracle ? '152.67.10.20' : '20.198.10.20',
+                                  keyboardType: TextInputType.url,
+                                  onChanged: (_) => setState(() {}),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                flex: 2,
+                                child: GlassField(
+                                  controller: _user,
+                                  label: 'SSH user',
+                                  hint: isOracle ? 'ubuntu' : 'azureuser',
+                                  onChanged: (_) => setState(() {}),
+                                ),
+                              ),
+                            ],
                           ),
                           const SizedBox(height: 10),
                           GlassField(
                             controller: _key,
                             label: 'SSH key file (on your computer)',
-                            hint: '~/Downloads/ssh-key.key',
+                            hint: isOracle ? '~/Downloads/ssh-key.key' : '~/Downloads/azure-key.pem',
                             onChanged: (_) => setState(() {}),
                           ),
                         ],
@@ -157,6 +254,96 @@ class _OracleGuideScreenState extends State<OracleGuideScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ProviderSwitch extends StatelessWidget {
+  const _ProviderSwitch({required this.provider, required this.onSelect});
+
+  final CloudProvider provider;
+  final ValueChanged<CloudProvider> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return Glass(
+      radius: 999,
+      blur: 18,
+      shadow: false,
+      padding: const EdgeInsets.all(4),
+      child: Row(
+        children: [
+          Expanded(
+            child: _ProviderTab(
+              label: 'Oracle Cloud',
+              icon: Icons.cloud_outlined,
+              active: provider == CloudProvider.oracle,
+              onTap: () => onSelect(CloudProvider.oracle),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: _ProviderTab(
+              label: 'Microsoft Azure',
+              icon: Icons.cloud_queue_rounded,
+              active: provider == CloudProvider.azure,
+              onTap: () => onSelect(CloudProvider.azure),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProviderTab extends StatelessWidget {
+  const _ProviderTab({
+    required this.label,
+    required this.icon,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Pressable(
+      onTap: onTap,
+      scale: .97,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          gradient: active
+              ? LinearGradient(colors: [fade(Palette.blue, .62), fade(Palette.cyan, .34)])
+              : null,
+          border: active ? Border.all(color: fade(Colors.white, .45)) : null,
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 17, color: active ? Palette.ink : Palette.ink2),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: active ? Palette.ink : Palette.ink2,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -210,7 +397,7 @@ class _StepCard extends StatelessWidget {
                         Expanded(
                           child: SelectableText(
                             cmd,
-                            style: const TextStyle(fontFamily: 'monospace', fontSize: 12, color: Color(0xFFD8E2FF), height: 1.5),
+                            style: const TextStyle(fontFamily: 'monospace', fontSize: 12, color: Palette.ink, height: 1.5),
                           ),
                         ),
                         IconButton(

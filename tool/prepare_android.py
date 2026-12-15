@@ -20,7 +20,7 @@ MARK = "// cybervpn: wireguard"
 
 KTS_PROPS = """
 // cybervpn: release signing from android/key.properties (if present)
-val cybervpnKeyProps = java.util.Properties().apply {
+val cybervpnKeyProps = Properties().apply {
     val f = rootProject.file("key.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
@@ -61,6 +61,9 @@ GROOVY_SIGNING = """
 
 
 def patch_kts(s: str) -> str:
+    # Written as an import because "java" alone means Gradle's java extension here.
+    if "import java.util.Properties" not in s:
+        s = "import java.util.Properties\n\n" + s
     # Release signing: use key.properties when present, else the debug key.
     s = re.sub(r"(?m)^android \{", KTS_PROPS.strip("\n") + "\n\nandroid {" + KTS_SIGNING.rstrip("\n"), s, count=1)
     s = re.sub(r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)',

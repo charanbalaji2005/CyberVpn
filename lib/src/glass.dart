@@ -8,17 +8,17 @@ Color fade(Color c, double opacity) =>
     c.withAlpha((opacity.clamp(0.0, 1.0) * 255).round());
 
 class Palette {
-  static const ink = Color(0xFFFFFFFF);
-  static const ink2 = Color(0xCCEAF2FF);
-  static const ink3 = Color(0x8CDCE8FF);
+  static const ink = Color(0xFFF0F0F0);
+  static const ink2 = Color(0xFF9F9F9F);
+  static const ink3 = Color(0xFF9F9F9F);
   static const ok = Color(0xFF3CF2B4);
   static const cyan = Color(0xFF4FD8FF);
   static const blue = Color(0xFF2F7BFF);
   static const violet = Color(0xFF6A7CFF);
   static const warn = Color(0xFFFFC65C);
   static const bad = Color(0xFFFF6B8B);
-  static const night = Color(0xFF071A52);
-  static const deep = Color(0xFF0A2470);
+  static const night = Color(0xFF191919);
+  static const deep = Color(0xFF202020);
 }
 
 /// A liquid-glass surface:

@@ -49,6 +49,9 @@ PREFIX="${SERVER_ADDR#*/}"
 BASE="${SERVER_IP%.*}"
 USED="$(grep -oE "^\s*AllowedIPs\s*=.*" "$CONF" | grep -oE "${BASE//./\\.}\.[0-9]+" | awk -F. '{print $4}' | sort -n | uniq || true)"
 USED="$USED"$'\n'"${SERVER_IP##*.}"
+# Phones added through the sign-in backend exist only in the running interface.
+LIVE="$(wg show "$WG_IF" allowed-ips 2>/dev/null | grep -oE "${BASE//./\\.}\.[0-9]+" | awk -F. '{print $4}' || true)"
+USED="$USED"$'\n'"$LIVE"
 
 if [[ -n "${2:-}" ]]; then
   CLIENT_IP="$2"

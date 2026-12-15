@@ -1,0 +1,2 @@
+# Scripts are copied to Linux servers, where CRLF line endings break them.
+*.sh text eol=lf
