@@ -5,7 +5,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 /// with this app's package name and signing SHA-1.
 const googleClientId = String.fromEnvironment(
   'GOOGLE_CLIENT_ID',
-  defaultValue: '644632951361-8b94hekkci2et037kpr4ccf45b8qslhi.apps.googleusercontent.com',
+  defaultValue: '644632951361-eqiq2dni7i24hbi1spknuihaps4o7iae.apps.googleusercontent.com',
 );
 
 /// Sign-in failure with a message fit for the UI.

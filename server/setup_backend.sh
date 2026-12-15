@@ -26,7 +26,7 @@ SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/backend"
 [[ -f "$SRC/app.py" ]] || die "backend/ folder not found next to this script."
 
 WG_IF="${WG_IF:-wg0}"
-GOOGLE_CLIENT_ID="${GOOGLE_CLIENT_ID:-644632951361-8b94hekkci2et037kpr4ccf45b8qslhi.apps.googleusercontent.com}"
+GOOGLE_CLIENT_ID="${GOOGLE_CLIENT_ID:-644632951361-eqiq2dni7i24hbi1spknuihaps4o7iae.apps.googleusercontent.com}"
 APP=/opt/cybervpn/backend
 DATA=/var/lib/cybervpn
 ENVFILE=/etc/cybervpn/api.env
